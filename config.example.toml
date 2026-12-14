@@ -1,0 +1,31 @@
+# Copy this file to config.toml and change the settings you need.
+# Settings left out of config.toml use the defaults in config.py.
+# Use single quotes for Windows paths, so backslashes are kept.
+
+# Drive and folders
+drive_letter = 'D:'
+raw_directory = 'C:\Raw'          # Raw rips. About 60 GB per disc.
+encoded_directory = 'G:\Encoded'  # Finished files.
+
+# Titles shorter than this many seconds are hidden.
+# 300 = 5 minutes. 120 = 2 minutes, to include special features.
+min_title_length = 480
+
+# Executables. An empty string means search PATH.
+makemkv_path = 'C:\Program Files (x86)\MakeMKV\makemkvcon64.exe'
+handbrake_path = 'C:\Program Files\HandBrake\HandBrakeCLI.exe'
+
+# Workers
+encoder_worker_threads = 4
+eject_on_completion = true
+keep_raw_files = false
+
+# Video. See README.md for the options.
+video_codec = 'nvenc_h265'   # Use 'x265' to encode on the CPU.
+video_quality = '23'         # RF value. Lower is higher quality.
+video_codec_preset = 'p5'    # NVENC preset. For x265 or x264, use e.g. 'medium'.
+
+# Audio
+audio_codec = 'av_aac'
+audio_quality = '0.6'
+audio_mixdown = '7point1'

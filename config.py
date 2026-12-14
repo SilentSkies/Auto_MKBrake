@@ -1,38 +1,75 @@
-from dataclasses import dataclass
+"""Settings. Defaults are below; config.toml overrides them."""
+import tomllib
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
-from typing import Optional
 
-@dataclass
-class Configuration:
-    # --- System & Hardware ---
+CONFIG_PATH = Path(__file__).with_name("config.toml")
+
+
+@dataclass(frozen=True)
+class Settings:
+    # Drive and folders
     drive_letter: str = "D:"
-    # Use raw strings (r"...") for Windows paths
     raw_directory: Path = Path(r"C:\Raw")
     encoded_directory: Path = Path(r"G:\Encoded")
-    
-    # Minimum length in seconds. 
-    # 300 = 5 minutes (Recommended to filter junk)
-    # 120 = 2 minutes (Use if you want special features)
+
+    # Titles shorter than this many seconds are hidden.
     min_title_length: int = 480
 
-    # --- Binaries (None = Auto-detect) ---
-    makemkv_path: Optional[str] = r"C:\Program Files (x86)\MakeMKV\makemkvcon64.exe"
-    handbrake_path: Optional[str] = r"C:\Program Files\HandBrake\HandBrakeCLI.exe"
+    # Executables. An empty string means search PATH.
+    makemkv_path: str = r"C:\Program Files (x86)\MakeMKV\makemkvcon64.exe"
+    handbrake_path: str = r"C:\Program Files\HandBrake\HandBrakeCLI.exe"
 
-    # --- Worker Behaviour ---
-    encoder_worker_threads: int = 4   
-    eject_on_completion: bool = True  
-    keep_raw_files: bool = False      
+    # Workers
+    encoder_worker_threads: int = 4
+    eject_on_completion: bool = True
+    keep_raw_files: bool = False
 
-    # --- Video Settings ---
-    video_codec: str = "nvenc_h265"   # Nvidia GPU. Use "x265" for CPU.
-    video_quality: str = "23"         # RF Value
-    video_codec_preset: str = "p5"    # NVENC Preset
+    # Video
+    video_codec: str = "nvenc_h265"
+    video_quality: str = "23"
+    video_codec_preset: str = "p5"
 
-    # --- Audio Settings ---
+    # Audio
     audio_codec: str = "av_aac"
-    audio_quality: str = "0.6"        
+    audio_quality: str = "0.6"
     audio_mixdown: str = "7point1"
 
-# Create a singleton instance to be imported by other modules
-cfg = Configuration()
+
+class ConfigError(Exception):
+    pass
+
+
+def load_settings(path: Path = CONFIG_PATH) -> Settings:
+    """Return the defaults, overridden by the TOML file at path if it exists."""
+    defaults = Settings()
+    if not path.exists():
+        return defaults
+
+    try:
+        with path.open("rb") as f:
+            data = tomllib.load(f)
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"{path.name}: {e}") from e
+
+    types = {f.name: f.type for f in fields(Settings)}
+    overrides = {}
+    for key, value in data.items():
+        if key not in types:
+            raise ConfigError(f"{path.name}: unknown setting '{key}'")
+        expected = types[key]
+        if expected is Path:
+            if not isinstance(value, str):
+                raise ConfigError(f"{path.name}: '{key}' must be a string")
+            value = Path(value)
+        # bool is a subclass of int, so check it separately.
+        elif expected is int and (isinstance(value, bool) or not isinstance(value, int)):
+            raise ConfigError(f"{path.name}: '{key}' must be a whole number")
+        elif expected is str and isinstance(value, (int, float)) and not isinstance(value, bool):
+            # Allow video_quality = 23 as well as "23".
+            value = str(value)
+        elif expected is not int and not isinstance(value, expected):
+            raise ConfigError(f"{path.name}: '{key}' must be a {expected.__name__}")
+        overrides[key] = value
+
+    return replace(defaults, **overrides)
