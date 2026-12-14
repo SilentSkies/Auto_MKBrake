@@ -7,7 +7,7 @@
 ## Key Features
 
 * **Concurrent Workflow:** Rips and encodes in parallel. The drive ejects immediately after ripping so you can insert the next disc without waiting for the encoder.
-* **Optimised Defaults:** Configured for `nvenc_h265` (.mp4) and 7.1 AAC audio for high compatibility and speed. Settings are adjustable in `config.toml`.
+* **Optimised Defaults:** Separate quality settings for DVD, Blu-ray and 4K Blu-ray. Uses `nvenc_h265` (.mp4), 10-bit for 4K to keep HDR10, and 7.1 AAC audio. Settings are adjustable in `config.toml`.
 * **Smart Priority:** Runs encoding at "Below Normal" priority to prevent resource starvation during disc reads.
 * **Resiliency & Cleanup:** Logs errors instead of crashing and deletes raw MKVs only after successful encoding verification.
 * **Reprocessing:** `python main.py --reprocess` encodes raw files that were missed or failed.
@@ -35,7 +35,7 @@ To use a settings file in another location, run `python main.py --config <path>`
 ### 1. Paths & Binaries
 * `drive_letter`: Optical drive (e.g., `D:`).
 * `min_title_length`: Seconds threshold to filter junk titles (menus/warnings).
-* `raw_directory`: Temp storage for raw rips (SSD recommended; ~60GB/disc).
+* `raw_directory`: Temp storage for raw rips (SSD recommended; ~60GB per Blu-ray, ~100GB per 4K Blu-ray).
 * `encoded_directory`: Final destination.
 * `makemkv_path` / `handbrake_path`: Set to `''` for auto-detection or paste the full `.exe` path.
 * `encoder_worker_threads`: Number of encodes that run at the same time.
@@ -45,19 +45,39 @@ To use a settings file in another location, run `python main.py --config <path>`
 ### 2. Video Settings
 [HandBrake CLI Reference](https://handbrake.fr/docs/en/1.9.0/cli/command-line-reference.html)
 
-Adjust `video_codec` and `video_quality` to balance speed vs. size.
+Each raw file is encoded with the settings for its resolution. If its resolution can't be read, the encode fails and the raw file is kept.
 
-| Setting | Options | Default | Description |
-| :--- | :--- | :--- | :--- |
-| **`video_codec`** | `nvenc_h265` | **Yes** | Nvidia GPU. Fast, high efficiency. |
-| | `nvenc_h264` | | Nvidia GPU. Highly compatible. |
-| | `x265` | | CPU Only. Slowest, smallest files. |
-| | `x264` | | CPU Only. Standard compatibility. |
-| | `vce_h265` | | AMD Radeon GPU. |
-| | `qsv_h265` | | Intel QuickSync. |
-| **`video_quality`** | `20` - `28` | `23` | **RF/CQ Value.** Lower = Higher quality (larger file). <br>**Note:** Scale varies by codec: <br>• **x264:** `20`-`23` <br>• **x265:** `24`-`28` <br>• **NVENC:** `20`-`25` |
-| **`video_codec_preset`** | `p1` - `p7` | `p5` | **(NVENC)** `p7` (Slowest/Best) to `p1` (Fastest). |
-| | `slow` / `fast` | | **(CPU)** `slow`, `medium`, or `fast`. <br>**Note:** When you change `video_codec`, set a preset for that codec. |
+| Table | Used for | Codec | RF | Max bitrate |
+| :--- | :--- | :--- | :--- | :--- |
+| `[dvd]` | Up to 720×576 | `nvenc_h265` | `22` | 10 Mbps |
+| `[bluray]` | Up to 1920×1080 | `nvenc_h265` | `25` | 40 Mbps |
+| `[uhd]` | Larger (4K Blu-ray) | `nvenc_h265_10bit` | `26` | 100 Mbps |
+
+Each table has these keys:
+
+| Key | Options | Description |
+| :--- | :--- | :--- |
+| **`codec`** | `nvenc_h265` | Nvidia GPU. Fast, high efficiency. |
+| | `nvenc_h265_10bit` | Nvidia GPU, 10-bit. Keeps HDR10 from 4K Blu-rays. |
+| | `nvenc_h264` | Nvidia GPU. Highly compatible. |
+| | `x265` / `x265_10bit` | CPU only. Slowest, smallest files. |
+| | `x264` | CPU only. Standard compatibility. |
+| | `vce_h265` | AMD Radeon GPU. |
+| | `qsv_h265` | Intel QuickSync. |
+| **`quality`** | `18` - `32` | **RF value.** Lower = higher quality and larger files. The scale varies by codec. |
+| **`preset`** | `p1` - `p7` | **(NVENC)** `p7` (slowest, best) to `p1` (fastest). |
+| | `slow` / `medium` / `fast` | **(CPU)** When you change `codec`, set a preset for that codec. |
+| **`max_bitrate`** | kbps | Upper limit on the video bitrate, for NVENC, x264 and x265. Other codecs ignore it. `0` uses the encoder's default. NVENC's default is about 10 Mbps for 1080p and 21 Mbps for 4K, so with `0` an RF below about 23 (1080p) or 24 (4K) makes no difference. |
+
+**How the defaults were chosen:** each RF was tested on a 40-second Blu-ray-like clip, a DVD-like clip and a 5-second 4K clip from Tears of Steel, on an NVIDIA GTX 1080 with HandBrake 1.11.2. Sizes are video only, for a 2-hour film. VMAF compares each encode with its raw file; 100 means no difference.
+
+| Type | RF | Size | VMAF | Next step up |
+| :--- | :--- | :--- | :--- | :--- |
+| DVD | 22 | 1.8 GB | 97.1 | RF 20: 2.3 GB, 97.8 |
+| Blu-ray | 25 | 5.5 GB | 97.1 | RF 23: 7.3 GB, 97.7 |
+| 4K | 26 | 13.4 GB | 98.6 (4K model) | RF 24: 18.7 GB, 99.0 |
+
+Grainy film needs more data at the same RF than this clean digital footage. Other GPUs can give different sizes. Dolby Vision is not tested.
 
 ### 3. Audio Settings
 

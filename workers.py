@@ -11,6 +11,8 @@ from utils import log
 
 _POLL_SECONDS = 0.5
 
+TYPE_NAMES = {"dvd": "DVD", "bluray": "Blu-ray", "uhd": "4K Blu-ray"}
+
 
 @dataclass(frozen=True)
 class EncodeJob:
@@ -78,8 +80,19 @@ class EncoderPool:
                 self._queue.task_done()
 
     def _process(self, job: EncodeJob) -> None:
-        log.info("Encoding: %s", job.description)
-        error = handbrake.encode(self._bin, job.source, job.output, self._settings, job.log_path)
+        disc_type = handbrake.source_type(self._bin, job.source, job.log_path)
+        if self._stopping.is_set():
+            # Ctrl+C during the scan. Don't start an encode.
+            return
+        if disc_type is None:
+            log.error("Encode failed: %s: could not read the resolution. See %s. Raw file kept: %s",
+                      job.description, job.log_path.name, job.source)
+            return
+        profile = self._settings.profile(disc_type)
+        log.info("Encoding: %s (%s, %s RF %s)", job.description, TYPE_NAMES[disc_type],
+                 profile.codec, profile.quality)
+        error = handbrake.encode(self._bin, job.source, job.output, self._settings,
+                                 profile, job.log_path)
         if error:
             log.error("Encode failed: %s: %s. Raw file kept: %s",
                       job.description, error, job.source)

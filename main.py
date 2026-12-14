@@ -8,7 +8,7 @@ import drive
 import makemkv
 import paths
 import utils
-from config import CONFIG_PATH, ConfigError, Settings, load_settings
+from config import CONFIG_PATH, DISC_TYPES, ConfigError, Settings, load_settings
 from utils import log
 from workers import EncodeJob, EncoderPool
 
@@ -165,9 +165,11 @@ def reprocess(settings: Settings) -> int:
         log.error("Setup error: %s", e)
         return 1
 
-    if not settings.video_codec.startswith(GPU_CODEC_PREFIXES):
-        log.warning("video_codec is '%s', which encodes on the CPU. "
-                    "Starting in 5 seconds. Press Ctrl+C to cancel.", settings.video_codec)
+    cpu = sorted({p.codec for p in map(settings.profile, DISC_TYPES)
+                  if not p.codec.startswith(GPU_CODEC_PREFIXES)})
+    if cpu:
+        log.warning("These codecs encode on the CPU: %s. "
+                    "Starting in 5 seconds. Press Ctrl+C to cancel.", ", ".join(cpu))
         try:
             time.sleep(5)
         except KeyboardInterrupt:

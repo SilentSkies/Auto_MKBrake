@@ -2,7 +2,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from config import ConfigError, Settings, load_settings
+from config import ConfigError, Settings, load_settings, video_type
+
+
+class VideoTypeTests(unittest.TestCase):
+    def test_types(self):
+        self.assertEqual(video_type(720, 480), "dvd")
+        self.assertEqual(video_type(720, 576), "dvd")
+        self.assertEqual(video_type(1280, 720), "bluray")
+        self.assertEqual(video_type(1920, 1080), "bluray")
+        self.assertEqual(video_type(3840, 2160), "uhd")
+        self.assertEqual(video_type(4096, 1714), "uhd")
 
 
 class LoadSettingsTests(unittest.TestCase):
@@ -27,10 +37,33 @@ class LoadSettingsTests(unittest.TestCase):
         self.assertEqual(s.raw_directory, Path(r"D:\Rips"))
         self.assertTrue(s.keep_raw_files)
         self.assertEqual(s.min_title_length, 120)
-        self.assertEqual(s.video_codec, Settings().video_codec)
+        self.assertEqual(s.bluray, Settings().bluray)
+
+    def test_profile_table_overrides_only_given_keys(self):
+        s = self.load("[bluray]\nquality = 26\nmax_bitrate = 30000\n")
+        self.assertEqual(s.bluray.quality, "26")
+        self.assertEqual(s.bluray.max_bitrate, 30000)
+        self.assertEqual(s.bluray.codec, Settings().bluray.codec)
+        self.assertEqual(s.dvd, Settings().dvd)
+
+    def test_unknown_profile_setting(self):
+        with self.assertRaisesRegex(ConfigError, r"\[uhd\]: unknown setting 'rf'"):
+            self.load("[uhd]\nrf = 20\n")
+
+    def test_old_video_setting_names_its_replacement(self):
+        with self.assertRaisesRegex(ConfigError, r"'video_quality' was replaced by 'quality'"):
+            self.load("video_quality = '23'\n")
+
+    def test_profile_must_be_a_table(self):
+        with self.assertRaisesRegex(ConfigError, "must be a table"):
+            self.load("dvd = 22\n")
+
+    def test_profile_wrong_type(self):
+        with self.assertRaisesRegex(ConfigError, "whole number"):
+            self.load("[dvd]\nmax_bitrate = '10M'\n")
 
     def test_number_for_text_setting(self):
-        self.assertEqual(self.load("video_quality = 22\n").video_quality, "22")
+        self.assertEqual(self.load("[dvd]\nquality = 22\n").dvd.quality, "22")
 
     def test_unknown_setting(self):
         with self.assertRaisesRegex(ConfigError, "unknown setting 'drive'"):
