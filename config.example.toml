@@ -4,7 +4,7 @@
 
 # Drive and folders
 drive_letter = 'D:'
-raw_directory = 'C:\Raw'          # Raw rips. About 60 GB per disc.
+raw_directory = 'C:\Raw'          # Raw rips. About 60 GB per Blu-ray, 100 GB per 4K Blu-ray.
 encoded_directory = 'G:\Encoded'  # Finished files.
 
 # Titles shorter than this many seconds are hidden.
@@ -20,12 +20,34 @@ encoder_worker_threads = 4
 eject_on_completion = true
 keep_raw_files = false
 
-# Video. See README.md for the options.
-video_codec = 'nvenc_h265'   # Use 'x265' to encode on the CPU.
-video_quality = '23'         # RF value. Lower is higher quality.
-video_codec_preset = 'p5'    # NVENC preset. For x265 or x264, use e.g. 'medium'.
-
 # Audio
 audio_codec = 'av_aac'
 audio_quality = '0.6'
 audio_mixdown = '7point1'
+
+# Video. Each raw file uses the settings for its resolution:
+#   [dvd]     up to 720x576
+#   [bluray]  up to 1920x1080
+#   [uhd]     larger (4K Blu-ray)
+# Keys: codec, quality (RF: lower is higher quality and larger files),
+# preset, max_bitrate (kbps, 0 = encoder default). See README.md.
+# The encoder default caps NVENC at about 10 Mbps for 1080p and 21 Mbps for 4K,
+# so an RF below about 23 (1080p) or 24 (4K) has no effect without max_bitrate.
+
+[dvd]
+codec = 'nvenc_h265'
+quality = '22'
+preset = 'p5'
+max_bitrate = 10000
+
+[bluray]
+codec = 'nvenc_h265'
+quality = '25'
+preset = 'p5'
+max_bitrate = 40000
+
+[uhd]
+codec = 'nvenc_h265_10bit'   # 10-bit keeps HDR10. An 8-bit codec keeps the HDR tags but can band.
+quality = '26'
+preset = 'p5'
+max_bitrate = 100000

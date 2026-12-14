@@ -13,6 +13,9 @@ class EncoderPoolTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        patcher = mock.patch("workers.handbrake.source_type", return_value="bluray")
+        self.source_type = patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -21,6 +24,47 @@ class EncoderPoolTests(unittest.TestCase):
         source = self.root / f"{name}.mkv"
         source.write_bytes(b"x")
         return EncodeJob(source, self.root / f"{name}.mp4", name, self.root / "hb.log")
+
+    def encoded_profile(self, disc_type):
+        """Run one job with the scan returning disc_type. Return the profile passed to encode."""
+        self.source_type.return_value = disc_type
+        pool = EncoderPool("hb", Settings())
+        with mock.patch("workers.handbrake.encode", return_value=None) as encode:
+            pool.submit(self.job("a"))
+            pool.start()
+            pool.wait()
+            pool.stop()
+        return encode.call_args.args[4]
+
+    def test_profile_follows_source_type(self):
+        self.assertEqual(self.encoded_profile("uhd"), Settings().uhd)
+        self.assertEqual(self.encoded_profile("dvd"), Settings().dvd)
+
+    def test_unknown_source_type_fails_and_keeps_raw_file(self):
+        self.source_type.return_value = None
+        job = self.job("a")
+        pool = EncoderPool("hb", Settings())
+        with mock.patch("workers.handbrake.encode") as encode:
+            pool.submit(job)
+            pool.start()
+            pool.wait()
+            pool.stop()
+        encode.assert_not_called()
+        self.assertTrue(job.source.exists())
+
+    def test_no_encode_after_stop_during_scan(self):
+        pool = EncoderPool("hb", Settings())
+
+        def scan_then_stop(*args):
+            pool._stopping.set()
+            return "bluray"
+        self.source_type.side_effect = scan_then_stop
+        with mock.patch("workers.handbrake.encode") as encode:
+            pool.submit(self.job("a"))
+            pool.start()
+            pool.wait()
+            pool.stop()
+        encode.assert_not_called()
 
     def test_success_deletes_raw_file(self):
         job = self.job("a")
